@@ -9,6 +9,10 @@ import Register from "./pages/Register";
 import Services from "./pages/Services";
 import ProviderDetails from "./pages/ProviderDetails";
 import Booking from "./pages/Booking";
+import MyBookings from "./pages/MyBookings";
+import CustomerDashboard from "./pages/CustomerDashboard";
+import ProviderDashboard from "./pages/ProviderDashboard";
+import NotFound from "./pages/NotFound";
 
 function App() {
   return (
@@ -23,6 +27,7 @@ function App() {
               <Route path="/register" element={<Register />} />
               <Route path="/services" element={<Services />} />
               <Route path="/providers/:id" element={<ProviderDetails />} />
+
               <Route
                 path="/booking/:providerId"
                 element={
@@ -31,6 +36,32 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/my-bookings"
+                element={
+                  <ProtectedRoute allowedRoles={["customer"]}>
+                    <MyBookings />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/customer-dashboard"
+                element={
+                  <ProtectedRoute allowedRoles={["customer"]}>
+                    <CustomerDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/provider-dashboard"
+                element={
+                  <ProtectedRoute allowedRoles={["provider"]}>
+                    <ProviderDashboard />
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </main>
           <Footer />
