@@ -8,6 +8,7 @@ dotenv.config();
 
 const connectDB = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
+const authRoutes = require("./routes/authRoutes");
 
 // Loading the models creates their collections and indexes in MongoDB
 require("./models");
@@ -40,7 +41,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Real routes (auth, services, providers, bookings, reviews) will be added here in later phases
+// ===== API routes =====
+app.use("/api/auth", authRoutes);
+// services, providers, bookings and reviews routes will be added in later phases
 
 // ===== Error handling (must stay at the bottom) =====
 app.use(notFound);
