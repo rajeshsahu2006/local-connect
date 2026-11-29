@@ -18,6 +18,18 @@ const bookingSchema = new mongoose.Schema(
       ref: "Service",
       required: true,
     },
+    // A copy of the service name and price at the time of booking.
+    // Old bookings stay correct even if the provider edits or deletes the service later.
+    serviceName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    price: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
     bookingDate: {
       type: Date,
       required: [true, "Booking date is required"],
@@ -50,5 +62,7 @@ const bookingSchema = new mongoose.Schema(
 // Fast lookups for "my bookings" and "provider requests"
 bookingSchema.index({ customerId: 1, createdAt: -1 });
 bookingSchema.index({ providerId: 1, status: 1 });
+// Used to check whether a provider is already booked at a date and time
+bookingSchema.index({ providerId: 1, bookingDate: 1, bookingTime: 1 });
 
 module.exports = mongoose.model("Booking", bookingSchema);

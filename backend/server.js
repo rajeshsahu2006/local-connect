@@ -11,6 +11,7 @@ const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 const authRoutes = require("./routes/authRoutes");
 const serviceRoutes = require("./routes/serviceRoutes");
 const providerRoutes = require("./routes/providerRoutes");
+const bookingRoutes = require("./routes/bookingRoutes");
 
 // Loading the models creates their collections and indexes in MongoDB
 require("./models");
@@ -43,11 +44,13 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+
 // ===== API routes =====
 app.use("/api/auth", authRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/providers", providerRoutes);
-// bookings and reviews routes will be added in later phases
+app.use("/api/bookings", bookingRoutes);
+// reviews routes will be added in a later phase
 
 // ===== Error handling (must stay at the bottom) =====
 app.use(notFound);
