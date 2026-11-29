@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import StatusBadge from "../components/StatusBadge";
 import Loading from "../components/Loading";
 import ProviderProfileForm from "../components/ProviderProfileForm";
+import ProviderReviews from "../components/ProviderReviews";
 import { formatDate } from "../utils/formatDate";
 import "./Dashboard.css";
 
@@ -342,6 +343,12 @@ function ProviderDashboard() {
         >
           My profile
         </button>
+                <button
+          className={activeTab === "reviews" ? "tab active" : "tab"}
+          onClick={() => setActiveTab("reviews")}
+        >
+          Reviews
+        </button>
       </div>
 
       {/* ===== Booking requests tab ===== */}
@@ -549,6 +556,9 @@ function ProviderDashboard() {
           )}
         </div>
       )}
+
+          {/* ===== Reviews tab ===== */}
+      {activeTab === "reviews" && <ProviderReviews providerId={profile._id} />}
 
       {/* ===== My profile tab ===== */}
       {activeTab === "profile" && (

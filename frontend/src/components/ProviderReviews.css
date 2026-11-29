@@ -1,0 +1,45 @@
+.pr-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pr-score {
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.pr-stars {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.pr-count {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.pr-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pr-item:last-child {
+  border-bottom: none;
+}
+
+.pr-item-top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.pr-item-top span {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}

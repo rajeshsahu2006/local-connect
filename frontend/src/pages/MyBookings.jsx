@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Clock, MapPin, IndianRupee } from "lucide-react";
+import { Calendar, Clock, MapPin, IndianRupee, Star } from "lucide-react";
 import api from "../services/api";
 import StatusBadge from "../components/StatusBadge";
 import Loading from "../components/Loading";
+import ReviewForm from "../components/ReviewForm";
 import { formatDate } from "../utils/formatDate";
 import "./Dashboard.css";
 
@@ -12,19 +13,28 @@ const isUpcoming = (booking) =>
 
 function MyBookings() {
   const [bookings, setBookings] = useState([]);
+  const [myReviews, setMyReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [cancellingId, setCancellingId] = useState(null);
+  const [reviewingBookingId, setReviewingBookingId] = useState(null);
   const [activeTab, setActiveTab] = useState("upcoming");
 
   useEffect(() => {
     let ignore = false;
 
-    const loadBookings = async () => {
+    const loadData = async () => {
       try {
-        const response = await api.get("/bookings/my");
-        if (!ignore) setBookings(response.data.bookings);
+        const [bookingsResponse, reviewsResponse] = await Promise.all([
+          api.get("/bookings/my"),
+          api.get("/reviews/my"),
+        ]);
+
+        if (ignore) return;
+        setBookings(bookingsResponse.data.bookings);
+        setMyReviews(reviewsResponse.data.reviews);
       } catch (error) {
         if (!ignore) {
           setLoadError(
@@ -36,18 +46,25 @@ function MyBookings() {
       }
     };
 
-    loadBookings();
+    loadData();
 
     return () => {
       ignore = true;
     };
   }, []);
 
+  // A quick lookup: providerId -> the review this customer already wrote for them
+  const reviewByProvider = {};
+  myReviews.forEach((review) => {
+    reviewByProvider[review.providerId] = review;
+  });
+
   const handleCancel = async (bookingId) => {
     const confirmed = window.confirm("Are you sure you want to cancel this booking?");
     if (!confirmed) return;
 
     setActionMessage("");
+    setSuccessMessage("");
     setCancellingId(bookingId);
 
     try {
@@ -66,6 +83,20 @@ function MyBookings() {
     } finally {
       setCancellingId(null);
     }
+  };
+
+  // If this fails, the error goes back to the review form, which shows it
+  const handleReviewSubmit = async (booking, { rating, comment }) => {
+    const response = await api.post("/reviews", {
+      providerId: booking.provider._id,
+      rating,
+      comment,
+    });
+
+    setMyReviews((current) => [response.data.review, ...current]);
+    setReviewingBookingId(null);
+    setActionMessage("");
+    setSuccessMessage(`Thank you! Your review for ${booking.provider.businessName} has been posted.`);
   };
 
   if (loading) {
@@ -111,6 +142,7 @@ function MyBookings() {
 
       {loadError && <div className="service-message">{loadError}</div>}
       {actionMessage && <div className="service-message">{actionMessage}</div>}
+      {successMessage && <div className="review-success">{successMessage}</div>}
 
       {!loadError && visibleBookings.length === 0 ? (
         <div className="panel empty-box">
@@ -121,55 +153,96 @@ function MyBookings() {
         </div>
       ) : (
         <div className="booking-list">
-          {visibleBookings.map((booking) => (
-            <div className="booking-item" key={booking._id}>
-              <div className="booking-item-top">
-                <div>
-                  <h3>{booking.serviceName}</h3>
-                  <p>
-                    {booking.provider?.businessName || "Provider"}
-                    {booking.provider?.category ? ` · ${booking.provider.category}` : ""}
-                  </p>
+          {visibleBookings.map((booking) => {
+            const myReview = booking.provider ? reviewByProvider[booking.provider._id] : null;
+
+            return (
+              <div className="booking-item" key={booking._id}>
+                <div className="booking-item-top">
+                  <div>
+                    <h3>{booking.serviceName}</h3>
+                    <p>
+                      {booking.provider?.businessName || "Provider"}
+                      {booking.provider?.category ? ` · ${booking.provider.category}` : ""}
+                    </p>
+                  </div>
+                  <StatusBadge status={booking.status} />
                 </div>
-                <StatusBadge status={booking.status} />
-              </div>
 
-              <div className="booking-details">
-                <span>
-                  <Calendar size={15} />
-                  {formatDate(booking.bookingDate)}
-                </span>
-                <span>
-                  <Clock size={15} />
-                  {booking.bookingTime}
-                </span>
-                <span>
-                  <IndianRupee size={15} />
-                  {booking.price.toLocaleString("en-IN")}
-                </span>
-                <span>
-                  <MapPin size={15} />
-                  {booking.address}
-                </span>
-              </div>
-
-              {booking.description && (
-                <p className="booking-note">{booking.description}</p>
-              )}
-
-              {isUpcoming(booking) && (
-                <div className="booking-actions">
-                  <button
-                    className="action-button danger"
-                    onClick={() => handleCancel(booking._id)}
-                    disabled={cancellingId === booking._id}
-                  >
-                    {cancellingId === booking._id ? "Cancelling..." : "Cancel booking"}
-                  </button>
+                <div className="booking-details">
+                  <span>
+                    <Calendar size={15} />
+                    {formatDate(booking.bookingDate)}
+                  </span>
+                  <span>
+                    <Clock size={15} />
+                    {booking.bookingTime}
+                  </span>
+                  <span>
+                    <IndianRupee size={15} />
+                    {booking.price.toLocaleString("en-IN")}
+                  </span>
+                  <span>
+                    <MapPin size={15} />
+                    {booking.address}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
+
+                {booking.description && (
+                  <p className="booking-note">{booking.description}</p>
+                )}
+
+                {isUpcoming(booking) && (
+                  <div className="booking-actions">
+                    <button
+                      className="action-button danger"
+                      onClick={() => handleCancel(booking._id)}
+                      disabled={cancellingId === booking._id}
+                    >
+                      {cancellingId === booking._id ? "Cancelling..." : "Cancel booking"}
+                    </button>
+                  </div>
+                )}
+
+                {/* Review area: only for completed bookings */}
+                {booking.status === "completed" && booking.provider && (
+                  <div className="review-area">
+                    {myReview ? (
+                      <p className="review-summary">
+                        <span className="review-summary-stars">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              size={16}
+                              fill={star <= myReview.rating ? "#f59e0b" : "none"}
+                              color="#f59e0b"
+                            />
+                          ))}
+                        </span>
+                        You rated {booking.provider.businessName} {myReview.rating}/5
+                      </p>
+                    ) : reviewingBookingId === booking._id ? (
+                      <ReviewForm
+                        providerName={booking.provider.businessName}
+                        onSubmit={(reviewData) => handleReviewSubmit(booking, reviewData)}
+                        onCancel={() => setReviewingBookingId(null)}
+                      />
+                    ) : (
+                      <button
+                        className="action-button primary"
+                        onClick={() => {
+                          setReviewingBookingId(booking._id);
+                          setSuccessMessage("");
+                        }}
+                      >
+                        Write a review
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
