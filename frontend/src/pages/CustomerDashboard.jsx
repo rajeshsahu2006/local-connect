@@ -1,19 +1,52 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ClipboardList, Clock, CheckCircle2, Calendar } from "lucide-react";
+import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import StatusBadge from "../components/StatusBadge";
-import { sampleCustomerBookings } from "../utils/sampleBookings";
+import Loading from "../components/Loading";
 import { formatDate } from "../utils/formatDate";
 import "./Dashboard.css";
 
 function CustomerDashboard() {
   const { user } = useAuth();
-  const bookings = sampleCustomerBookings;
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+
+    const loadBookings = async () => {
+      try {
+        const response = await api.get("/bookings/my");
+        if (!ignore) setBookings(response.data.bookings);
+      } catch (error) {
+        if (!ignore) {
+          setLoadError(
+            error.response?.data?.message || "Could not load your bookings. Please try again."
+          );
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadBookings();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  if (loading) {
+    return <Loading fullPage text="Loading your dashboard..." />;
+  }
 
   const totalBookings = bookings.length;
   const pendingBookings = bookings.filter((item) => item.status === "pending").length;
   const completedBookings = bookings.filter((item) => item.status === "completed").length;
-  const recentBookings = bookings.slice(0, 3);
+  const recentBookings = bookings.slice(0, 3); // the server sends the newest first
 
   const userName = user?.name || "Customer";
 
@@ -31,6 +64,8 @@ function CustomerDashboard() {
           <span className="profile-role">{user?.role || "customer"}</span>
         </div>
       </div>
+
+      {loadError && <div className="service-message">{loadError}</div>}
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -74,7 +109,7 @@ function CustomerDashboard() {
                 <div className="booking-item-top">
                   <div>
                     <h3>{booking.serviceName}</h3>
-                    <p>{booking.providerName}</p>
+                    <p>{booking.provider?.businessName || "Provider"}</p>
                   </div>
                   <StatusBadge status={booking.status} />
                 </div>

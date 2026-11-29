@@ -1,17 +1,76 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Clock, MapPin, IndianRupee } from "lucide-react";
+import api from "../services/api";
 import StatusBadge from "../components/StatusBadge";
-import { sampleCustomerBookings } from "../utils/sampleBookings";
+import Loading from "../components/Loading";
 import { formatDate } from "../utils/formatDate";
 import "./Dashboard.css";
 
+const isUpcoming = (booking) =>
+  booking.status === "pending" || booking.status === "accepted";
+
 function MyBookings() {
-  const [bookings, setBookings] = useState(sampleCustomerBookings);
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [cancellingId, setCancellingId] = useState(null);
   const [activeTab, setActiveTab] = useState("upcoming");
 
-  const isUpcoming = (booking) =>
-    booking.status === "pending" || booking.status === "accepted";
+  useEffect(() => {
+    let ignore = false;
+
+    const loadBookings = async () => {
+      try {
+        const response = await api.get("/bookings/my");
+        if (!ignore) setBookings(response.data.bookings);
+      } catch (error) {
+        if (!ignore) {
+          setLoadError(
+            error.response?.data?.message || "Could not load your bookings. Please try again."
+          );
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadBookings();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const handleCancel = async (bookingId) => {
+    const confirmed = window.confirm("Are you sure you want to cancel this booking?");
+    if (!confirmed) return;
+
+    setActionMessage("");
+    setCancellingId(bookingId);
+
+    try {
+      const response = await api.patch(`/bookings/${bookingId}/cancel`);
+      const newStatus = response.data.booking.status;
+
+      setBookings((current) =>
+        current.map((booking) =>
+          booking._id === bookingId ? { ...booking, status: newStatus } : booking
+        )
+      );
+    } catch (error) {
+      setActionMessage(
+        error.response?.data?.message || "Could not cancel the booking. Please try again."
+      );
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  if (loading) {
+    return <Loading fullPage text="Loading your bookings..." />;
+  }
 
   const visibleBookings = bookings.filter((booking) => {
     if (activeTab === "upcoming") return isUpcoming(booking);
@@ -19,16 +78,10 @@ function MyBookings() {
     return true;
   });
 
-  const handleCancel = (bookingId) => {
-    const confirmed = window.confirm("Are you sure you want to cancel this booking?");
-    if (!confirmed) return;
-
-    setBookings(
-      bookings.map((booking) =>
-        booking._id === bookingId ? { ...booking, status: "cancelled" } : booking
-      )
-    );
-  };
+  // Upcoming bookings: the nearest date first
+  if (activeTab === "upcoming") {
+    visibleBookings.sort((a, b) => a.bookingDate.localeCompare(b.bookingDate));
+  }
 
   return (
     <div className="dashboard-page">
@@ -56,7 +109,10 @@ function MyBookings() {
         </button>
       </div>
 
-      {visibleBookings.length === 0 ? (
+      {loadError && <div className="service-message">{loadError}</div>}
+      {actionMessage && <div className="service-message">{actionMessage}</div>}
+
+      {!loadError && visibleBookings.length === 0 ? (
         <div className="panel empty-box">
           <p>No bookings here yet.</p>
           <p>
@@ -71,7 +127,8 @@ function MyBookings() {
                 <div>
                   <h3>{booking.serviceName}</h3>
                   <p>
-                    {booking.providerName} · {booking.category}
+                    {booking.provider?.businessName || "Provider"}
+                    {booking.provider?.category ? ` · ${booking.provider.category}` : ""}
                   </p>
                 </div>
                 <StatusBadge status={booking.status} />
@@ -105,8 +162,9 @@ function MyBookings() {
                   <button
                     className="action-button danger"
                     onClick={() => handleCancel(booking._id)}
+                    disabled={cancellingId === booking._id}
                   >
-                    Cancel booking
+                    {cancellingId === booking._id ? "Cancelling..." : "Cancel booking"}
                   </button>
                 </div>
               )}

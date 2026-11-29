@@ -19,9 +19,11 @@ import { useAuth } from "../context/AuthContext";
 import StatusBadge from "../components/StatusBadge";
 import Loading from "../components/Loading";
 import ProviderProfileForm from "../components/ProviderProfileForm";
-import { sampleProviderRequests } from "../utils/sampleBookings";
 import { formatDate } from "../utils/formatDate";
 import "./Dashboard.css";
+
+// Pending requests first, then accepted, then finished ones
+const statusOrder = { pending: 0, accepted: 1, completed: 2, rejected: 3, cancelled: 3 };
 
 // Checks a service name and price, returns an object of error messages
 const validateServiceValues = (values) => {
@@ -38,15 +40,18 @@ const validateServiceValues = (values) => {
 function ProviderDashboard() {
   const { user } = useAuth();
 
-  // ----- Provider profile (real data) -----
+  // ----- Provider profile -----
   const [profile, setProfile] = useState(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [profileMissing, setProfileMissing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
 
-  // ----- Booking requests (still sample data until Phase 10) -----
-  const [requests, setRequests] = useState(sampleProviderRequests);
+  // ----- Booking requests -----
+  const [requests, setRequests] = useState([]);
+  const [requestsError, setRequestsError] = useState("");
+  const [requestMessage, setRequestMessage] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
 
   const [activeTab, setActiveTab] = useState("requests");
 
@@ -60,16 +65,25 @@ function ProviderDashboard() {
 
   const userName = user?.name || "Provider";
 
-  // Load the provider's profile when the dashboard opens
+  // Load the provider's profile and booking requests when the dashboard opens
   useEffect(() => {
     let ignore = false;
 
-    const loadProfile = async () => {
+    const loadDashboard = async () => {
       try {
-        const response = await api.get("/providers/me");
+        const profileResponse = await api.get("/providers/me");
         if (ignore) return;
-        setProfile(response.data.provider);
+        setProfile(profileResponse.data.provider);
         setProfileMissing(false);
+
+        try {
+          const requestsResponse = await api.get("/bookings/requests");
+          if (!ignore) setRequests(requestsResponse.data.bookings);
+        } catch (error) {
+          if (!ignore) {
+            setRequestsError("Could not load your booking requests. Please refresh the page.");
+          }
+        }
       } catch (error) {
         if (ignore) return;
         if (error.response?.status === 404) {
@@ -85,7 +99,7 @@ function ProviderDashboard() {
       }
     };
 
-    loadProfile();
+    loadDashboard();
 
     return () => {
       ignore = true;
@@ -106,16 +120,48 @@ function ProviderDashboard() {
     setEditingProfile(false);
   };
 
-  // ===== Booking request actions (sample data for now) =====
-  const updateStatus = (requestId, newStatus) => {
-    setRequests(
-      requests.map((request) =>
-        request._id === requestId ? { ...request, status: newStatus } : request
-      )
-    );
+  // ===== Booking request actions =====
+  // action is one of: "accept", "reject", "complete", "cancel"
+  const handleRequestAction = async (request, action) => {
+    if (action === "reject" || action === "cancel") {
+      const question =
+        action === "reject"
+          ? "Reject this booking request?"
+          : "Cancel this accepted booking? The customer will see it as cancelled.";
+      if (!window.confirm(question)) return;
+    }
+
+    setRequestMessage("");
+    setUpdatingId(request._id);
+
+    try {
+      let response;
+      if (action === "accept") {
+        response = await api.patch(`/bookings/${request._id}/accept`);
+      } else if (action === "reject") {
+        response = await api.patch(`/bookings/${request._id}/reject`);
+      } else {
+        response = await api.patch(`/bookings/${request._id}/status`, {
+          status: action === "complete" ? "completed" : "cancelled",
+        });
+      }
+
+      const newStatus = response.data.booking.status;
+      setRequests((current) =>
+        current.map((item) =>
+          item._id === request._id ? { ...item, status: newStatus } : item
+        )
+      );
+    } catch (error) {
+      setRequestMessage(
+        error.response?.data?.message || "Could not update the booking. Please try again."
+      );
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
-  // ===== Service actions (real API) =====
+  // ===== Service actions =====
   const handleNewServiceChange = (event) => {
     setNewService({ ...newService, [event.target.name]: event.target.value });
     setServiceErrors({ ...serviceErrors, [event.target.name]: "" });
@@ -221,11 +267,15 @@ function ProviderDashboard() {
     );
   }
 
-  // Numbers shown in the stat cards (booking numbers are sample data for now)
+  // Numbers for the stat cards come from the real booking requests
   const pendingCount = requests.filter((item) => item.status === "pending").length;
   const acceptedCount = requests.filter((item) => item.status === "accepted").length;
   const completedJobs = requests.filter((item) => item.status === "completed");
   const totalEarnings = completedJobs.reduce((sum, item) => sum + item.price, 0);
+
+  const sortedRequests = [...requests].sort(
+    (a, b) => statusOrder[a.status] - statusOrder[b.status]
+  );
 
   return (
     <div className="dashboard-page">
@@ -297,15 +347,22 @@ function ProviderDashboard() {
       {/* ===== Booking requests tab ===== */}
       {activeTab === "requests" && (
         <div className="booking-list">
-          <p className="booking-note">
-            These requests are sample data. Real booking requests will appear here after Phase 10.
-          </p>
-          {requests.map((request) => (
+          {requestsError && <div className="service-message">{requestsError}</div>}
+          {requestMessage && <div className="service-message">{requestMessage}</div>}
+
+          {!requestsError && sortedRequests.length === 0 && (
+            <div className="panel empty-box">
+              <p>No booking requests yet.</p>
+              <p>They will appear here when customers book your services.</p>
+            </div>
+          )}
+
+          {sortedRequests.map((request) => (
             <div className="booking-item" key={request._id}>
               <div className="booking-item-top">
                 <div>
                   <h3>{request.serviceName}</h3>
-                  <p>Customer: {request.customerName}</p>
+                  <p>Customer: {request.customer?.name || "Customer"}</p>
                 </div>
                 <StatusBadge status={request.status} />
               </div>
@@ -319,10 +376,12 @@ function ProviderDashboard() {
                   <IndianRupee size={15} />
                   {request.price.toLocaleString("en-IN")}
                 </span>
-                <span>
-                  <Phone size={15} />
-                  {request.customerPhone}
-                </span>
+                {request.customer?.phone && (
+                  <span>
+                    <Phone size={15} />
+                    {request.customer.phone}
+                  </span>
+                )}
                 <span>
                   <MapPin size={15} />
                   {request.address}
@@ -337,13 +396,15 @@ function ProviderDashboard() {
                 <div className="booking-actions">
                   <button
                     className="action-button success"
-                    onClick={() => updateStatus(request._id, "accepted")}
+                    onClick={() => handleRequestAction(request, "accept")}
+                    disabled={updatingId === request._id}
                   >
                     Accept
                   </button>
                   <button
                     className="action-button danger"
-                    onClick={() => updateStatus(request._id, "rejected")}
+                    onClick={() => handleRequestAction(request, "reject")}
+                    disabled={updatingId === request._id}
                   >
                     Reject
                   </button>
@@ -354,9 +415,17 @@ function ProviderDashboard() {
                 <div className="booking-actions">
                   <button
                     className="action-button primary"
-                    onClick={() => updateStatus(request._id, "completed")}
+                    onClick={() => handleRequestAction(request, "complete")}
+                    disabled={updatingId === request._id}
                   >
                     Mark as completed
+                  </button>
+                  <button
+                    className="action-button danger"
+                    onClick={() => handleRequestAction(request, "cancel")}
+                    disabled={updatingId === request._id}
+                  >
+                    Cancel booking
                   </button>
                 </div>
               )}
