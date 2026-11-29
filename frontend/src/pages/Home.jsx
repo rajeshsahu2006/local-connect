@@ -1,26 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Search, CalendarCheck, Smile, ShieldCheck, Star } from "lucide-react";
+import api from "../services/api";
 import SearchBar from "../components/SearchBar";
 import ServiceCard from "../components/ServiceCard";
 import ProviderCard from "../components/ProviderCard";
+import Loading from "../components/Loading";
 import { categoryList, getCategoryIcon } from "../utils/categoryIcons";
 import "./Home.css";
-
-// Sample data for design purposes. This will be replaced with real data from the API in Phase 9.
-const popularServices = [
-  { serviceName: "Home Wiring and Repair", category: "Electrician", description: "Switchboard repair, wiring, fan and light fitting by trained electricians.", price: 299 },
-  { serviceName: "Leak and Pipe Repair", category: "Plumber", description: "Fix tap leaks, blocked drains and broken pipes quickly.", price: 249 },
-  { serviceName: "Furniture Repair", category: "Carpenter", description: "Door, window and furniture repair and fitting at your home.", price: 349 },
-  { serviceName: "Deep Home Cleaning", category: "Cleaning", description: "Complete cleaning for kitchen, bathrooms, floors and more.", price: 999 },
-  { serviceName: "AC Service and Gas Refill", category: "AC Repair", description: "Cooling problems, servicing and gas refilling for all brands.", price: 499 },
-  { serviceName: "Interior Wall Painting", category: "Painter", description: "Neat wall painting with quality paint and clean finishing.", price: 1499 },
-];
-
-const featuredProviders = [
-  { _id: "sample1", businessName: "Sharma Electricals", category: "Electrician", location: "Napier Town, Jabalpur", experience: 8, price: 350, averageRating: 4.6, reviewCount: 24 },
-  { _id: "sample2", businessName: "Verma Plumbing Works", category: "Plumber", location: "Wright Town, Jabalpur", experience: 6, price: 300, averageRating: 4.4, reviewCount: 18 },
-  { _id: "sample3", businessName: "Singh Carpentry", category: "Carpenter", location: "Vijay Nagar, Jabalpur", experience: 10, price: 450, averageRating: 4.8, reviewCount: 31 },
-];
 
 const howItWorksSteps = [
   { icon: Search, title: "Search a service", text: "Tell us what you need and where. Browse nearby professionals with prices and ratings." },
@@ -36,6 +23,40 @@ const testimonials = [
 
 function Home() {
   const navigate = useNavigate();
+  const [popularServices, setPopularServices] = useState([]);
+  const [featuredProviders, setFeaturedProviders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+
+    const loadHomeData = async () => {
+      try {
+        const [servicesResponse, providersResponse] = await Promise.all([
+          api.get("/services", { params: { limit: 6 } }),
+          api.get("/providers", { params: { sort: "rating", limit: 3 } }),
+        ]);
+
+        if (ignore) return;
+        setPopularServices(servicesResponse.data.services);
+        setFeaturedProviders(providersResponse.data.providers);
+      } catch (error) {
+        if (!ignore) {
+          setLoadError("Could not load services right now. Please try again in a moment.");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadHomeData();
+
+    // Stops updating the page if the user leaves before the data arrives
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleSearch = (query, location) => {
     const params = new URLSearchParams();
@@ -85,30 +106,46 @@ function Home() {
         </div>
       </section>
 
-      {/* ===== Popular services ===== */}
-      <section className="home-section">
-        <h2>Popular services</h2>
-        <p className="section-subtitle">Most booked by people in your area</p>
-        <div className="card-grid">
-          {popularServices.map((service) => (
-            <ServiceCard key={service.serviceName} service={service} />
-          ))}
-        </div>
-      </section>
+      {loading ? (
+        <Loading text="Loading services and providers..." />
+      ) : loadError ? (
+        <p className="section-subtitle" style={{ marginTop: "40px" }}>{loadError}</p>
+      ) : (
+        <>
+          {/* ===== Popular services ===== */}
+          <section className="home-section">
+            <h2>Popular services</h2>
+            <p className="section-subtitle">Most booked by people in your area</p>
+            {popularServices.length === 0 ? (
+              <p className="section-subtitle">No services have been added yet.</p>
+            ) : (
+              <div className="card-grid">
+                {popularServices.map((service) => (
+                  <ServiceCard key={service._id} service={service} />
+                ))}
+              </div>
+            )}
+          </section>
 
-      {/* ===== Featured providers ===== */}
-      <section className="home-section">
-        <h2>Featured providers</h2>
-        <p className="section-subtitle">Highly rated professionals you can rely on</p>
-        <div className="card-grid">
-          {featuredProviders.map((provider) => (
-            <ProviderCard key={provider._id} provider={provider} />
-          ))}
-        </div>
-        <div className="section-action">
-          <Link to="/services" className="outline-button">View all providers</Link>
-        </div>
-      </section>
+          {/* ===== Featured providers ===== */}
+          <section className="home-section">
+            <h2>Featured providers</h2>
+            <p className="section-subtitle">Highly rated professionals you can rely on</p>
+            {featuredProviders.length === 0 ? (
+              <p className="section-subtitle">No providers have joined yet.</p>
+            ) : (
+              <div className="card-grid">
+                {featuredProviders.map((provider) => (
+                  <ProviderCard key={provider._id} provider={provider} />
+                ))}
+              </div>
+            )}
+            <div className="section-action">
+              <Link to="/services" className="outline-button">View all providers</Link>
+            </div>
+          </section>
+        </>
+      )}
 
       {/* ===== How it works ===== */}
       <section className="home-section how-it-works">

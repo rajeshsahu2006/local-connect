@@ -1,19 +1,59 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SearchX } from "lucide-react";
+import api from "../services/api";
 import SearchBar from "../components/SearchBar";
 import ProviderCard from "../components/ProviderCard";
+import Loading from "../components/Loading";
 import { categoryList } from "../utils/categoryIcons";
-import { sampleProviders } from "../utils/sampleData";
 import "./Services.css";
 
 function Services() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [sortBy, setSortBy] = useState("rating");
+  const [providers, setProviders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const searchText = searchParams.get("search") || "";
   const locationText = searchParams.get("location") || "";
   const selectedCategory = searchParams.get("category") || "";
+
+  // Fetch providers from the backend whenever a filter changes
+  useEffect(() => {
+    let ignore = false;
+
+    const loadProviders = async () => {
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const response = await api.get("/providers", {
+          params: {
+            search: searchText,
+            location: locationText,
+            category: selectedCategory,
+            sort: sortBy,
+          },
+        });
+        if (!ignore) setProviders(response.data.providers);
+      } catch (error) {
+        if (!ignore) {
+          setLoadError(
+            error.response?.data?.message || "Could not load providers. Please try again."
+          );
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadProviders();
+
+    return () => {
+      ignore = true;
+    };
+  }, [searchText, locationText, selectedCategory, sortBy]);
 
   // Update the URL so that filters can be shared and the back button works
   const updateFilters = (changes) => {
@@ -31,40 +71,6 @@ function Services() {
   const handleSearch = (query, location) => {
     updateFilters({ search: query, location: location });
   };
-
-  const visibleProviders = useMemo(() => {
-    const query = searchText.toLowerCase();
-    const area = locationText.toLowerCase();
-
-    const filtered = sampleProviders.filter((provider) => {
-      const matchesCategory =
-        !selectedCategory || provider.category === selectedCategory;
-
-      const matchesLocation =
-        !area || provider.location.toLowerCase().includes(area);
-
-      const matchesSearch =
-        !query ||
-        provider.businessName.toLowerCase().includes(query) ||
-        provider.category.toLowerCase().includes(query) ||
-        provider.description.toLowerCase().includes(query) ||
-        provider.services.some((service) =>
-          service.serviceName.toLowerCase().includes(query)
-        );
-
-      return matchesCategory && matchesLocation && matchesSearch;
-    });
-
-    const sorted = [...filtered];
-    if (sortBy === "rating") {
-      sorted.sort((a, b) => b.averageRating - a.averageRating);
-    } else if (sortBy === "priceLow") {
-      sorted.sort((a, b) => a.price - b.price);
-    } else if (sortBy === "priceHigh") {
-      sorted.sort((a, b) => b.price - a.price);
-    }
-    return sorted;
-  }, [searchText, locationText, selectedCategory, sortBy]);
 
   const clearFilters = () => setSearchParams({});
 
@@ -104,8 +110,12 @@ function Services() {
 
         <div className="services-toolbar">
           <p>
-            <strong>{visibleProviders.length}</strong>{" "}
-            {visibleProviders.length === 1 ? "provider" : "providers"} found
+            {!loading && !loadError && (
+              <>
+                <strong>{providers.length}</strong>{" "}
+                {providers.length === 1 ? "provider" : "providers"} found
+              </>
+            )}
           </p>
 
           <div className="toolbar-right">
@@ -126,9 +136,17 @@ function Services() {
           </div>
         </div>
 
-        {visibleProviders.length > 0 ? (
+        {loading ? (
+          <Loading text="Finding providers..." />
+        ) : loadError ? (
+          <div className="empty-state">
+            <SearchX size={48} />
+            <h3>Something went wrong</h3>
+            <p>{loadError}</p>
+          </div>
+        ) : providers.length > 0 ? (
           <div className="providers-grid">
-            {visibleProviders.map((provider) => (
+            {providers.map((provider) => (
               <ProviderCard key={provider._id} provider={provider} />
             ))}
           </div>

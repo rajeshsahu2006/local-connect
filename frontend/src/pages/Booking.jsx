@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Calendar, Clock, MapPin, FileText, Wrench } from "lucide-react";
 import api from "../services/api";
-import { sampleProviders } from "../utils/sampleData";
+import Loading from "../components/Loading";
 import "./Auth.css";
 import "./Booking.css";
 
@@ -17,7 +17,10 @@ const getTodayDate = () => new Date().toLocaleDateString("en-CA");
 function Booking() {
   const { providerId } = useParams();
   const navigate = useNavigate();
-  const provider = sampleProviders.find((item) => item._id === providerId);
+
+  const [provider, setProvider] = useState(null);
+  const [loadingProvider, setLoadingProvider] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [formData, setFormData] = useState({
     serviceId: "",
@@ -31,12 +34,56 @@ function Booking() {
   const [serverError, setServerError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  if (!provider) {
+  useEffect(() => {
+    let ignore = false;
+
+    const loadProvider = async () => {
+      setLoadingProvider(true);
+      setLoadFailed(false);
+
+      try {
+        const response = await api.get(`/providers/${providerId}`);
+        if (!ignore) setProvider(response.data.provider);
+      } catch (error) {
+        if (!ignore) setLoadFailed(true);
+      } finally {
+        if (!ignore) setLoadingProvider(false);
+      }
+    };
+
+    loadProvider();
+
+    return () => {
+      ignore = true;
+    };
+  }, [providerId]);
+
+  if (loadingProvider) {
+    return <Loading fullPage text="Loading booking form..." />;
+  }
+
+  if (loadFailed || !provider) {
     return (
       <div className="auth-page">
         <div className="auth-card" style={{ textAlign: "center" }}>
           <h1>Provider not found</h1>
           <p className="auth-subtitle">We could not find the provider you want to book.</p>
+          <Link to="/services" className="auth-button booking-link-button">
+            Browse providers
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (provider.services.length === 0) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card" style={{ textAlign: "center" }}>
+          <h1>No services available</h1>
+          <p className="auth-subtitle">
+            {provider.businessName} has not added any services yet. Please check back later.
+          </p>
           <Link to="/services" className="auth-button booking-link-button">
             Browse providers
           </Link>

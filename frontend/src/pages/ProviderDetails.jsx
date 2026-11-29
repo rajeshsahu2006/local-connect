@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Star,
@@ -7,18 +8,74 @@ import {
   CheckCircle2,
   CalendarCheck,
 } from "lucide-react";
-import { sampleProviders, sampleReviews } from "../utils/sampleData";
+import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import Loading from "../components/Loading";
 import "./ProviderDetails.css";
+
+const formatReviewDate = (isoDate) =>
+  new Date(isoDate).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
 function ProviderDetails() {
   const { id } = useParams();
-  const provider = sampleProviders.find((item) => item._id === id);
+  const { user } = useAuth();
 
-  if (!provider) {
+  const [provider, setProvider] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+
+    const loadProvider = async () => {
+      setLoading(true);
+      setNotFound(false);
+      setLoadError("");
+
+      try {
+        const [providerResponse, reviewsResponse] = await Promise.all([
+          api.get(`/providers/${id}`),
+          api.get(`/providers/${id}/reviews`),
+        ]);
+
+        if (ignore) return;
+        setProvider(providerResponse.data.provider);
+        setReviews(reviewsResponse.data.reviews);
+      } catch (error) {
+        if (ignore) return;
+        const status = error.response?.status;
+        if (status === 404 || status === 400) {
+          setNotFound(true);
+        } else {
+          setLoadError("Could not load this profile. Please try again.");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+
+    loadProvider();
+
+    return () => {
+      ignore = true;
+    };
+  }, [id]);
+
+  if (loading) {
+    return <Loading fullPage text="Loading provider..." />;
+  }
+
+  if (notFound || loadError || !provider) {
     return (
       <div className="details-not-found">
-        <h2>Provider not found</h2>
-        <p>This profile may have been removed or the link is incorrect.</p>
+        <h2>{loadError ? "Something went wrong" : "Provider not found"}</h2>
+        <p>{loadError || "This profile may have been removed or the link is incorrect."}</p>
         <Link to="/services" className="details-book-button">
           Browse all providers
         </Link>
@@ -80,29 +137,33 @@ function ProviderDetails() {
 
           <div className="details-box">
             <h2>Services offered</h2>
-            <ul className="services-list">
-              {provider.services.map((service) => (
-                <li key={service._id}>
-                  <span>
-                    <CheckCircle2 size={18} />
-                    {service.serviceName}
-                  </span>
-                  <strong>₹{service.price.toLocaleString("en-IN")}</strong>
-                </li>
-              ))}
-            </ul>
+            {provider.services.length === 0 ? (
+              <p className="no-reviews">This provider has not added any services yet.</p>
+            ) : (
+              <ul className="services-list">
+                {provider.services.map((service) => (
+                  <li key={service._id}>
+                    <span>
+                      <CheckCircle2 size={18} />
+                      {service.serviceName}
+                    </span>
+                    <strong>₹{service.price.toLocaleString("en-IN")}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="details-box">
             <h2>Ratings and reviews</h2>
-            {provider.reviewCount === 0 ? (
+            {reviews.length === 0 ? (
               <p className="no-reviews">No reviews yet. Be the first to book and review.</p>
             ) : (
-              sampleReviews.map((review) => (
+              reviews.map((review) => (
                 <div className="review" key={review._id}>
                   <div className="review-top">
                     <strong>{review.customerName}</strong>
-                    <span>{review.date}</span>
+                    <span>{formatReviewDate(review.createdAt)}</span>
                   </div>
                   <div className="review-stars">
                     {[1, 2, 3, 4, 5].map((star) => (
@@ -114,7 +175,7 @@ function ProviderDetails() {
                       />
                     ))}
                   </div>
-                  <p>{review.comment}</p>
+                  {review.comment && <p>{review.comment}</p>}
                 </div>
               ))
             )}
@@ -127,10 +188,14 @@ function ProviderDetails() {
             <span>Starting at</span>
             <strong>₹{provider.price.toLocaleString("en-IN")}</strong>
             <p>Final price depends on the work. The provider will confirm after your request.</p>
-            <Link to={`/booking/${provider._id}`} className="details-book-button">
-              <CalendarCheck size={18} />
-              Book this service
-            </Link>
+            {user?.role === "provider" ? (
+              <p>Log in with a customer account to book services.</p>
+            ) : (
+              <Link to={`/booking/${provider._id}`} className="details-book-button">
+                <CalendarCheck size={18} />
+                Book this service
+              </Link>
+            )}
           </div>
         </aside>
       </div>

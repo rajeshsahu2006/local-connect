@@ -343,3 +343,47 @@
     text-align: center;
   }
 }
+/* ===== Inline editing of services ===== */
+.inline-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+}
+
+.inline-edit input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+
+.inline-edit input:first-child {
+  flex: 2;
+  min-width: 140px;
+}
+
+.inline-edit input:last-child {
+  flex: 1;
+  min-width: 90px;
+}
+
+.icon-button.neutral {
+  color: var(--primary);
+}
+
+.icon-button.ok {
+  color: var(--success);
+}
+
+.service-message {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: var(--danger);
+  font-size: 0.92rem;
+}
