@@ -9,6 +9,8 @@ dotenv.config();
 const connectDB = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 const authRoutes = require("./routes/authRoutes");
+const serviceRoutes = require("./routes/serviceRoutes");
+const providerRoutes = require("./routes/providerRoutes");
 
 // Loading the models creates their collections and indexes in MongoDB
 require("./models");
@@ -43,7 +45,9 @@ app.get("/api/health", (req, res) => {
 
 // ===== API routes =====
 app.use("/api/auth", authRoutes);
-// services, providers, bookings and reviews routes will be added in later phases
+app.use("/api/services", serviceRoutes);
+app.use("/api/providers", providerRoutes);
+// bookings and reviews routes will be added in later phases
 
 // ===== Error handling (must stay at the bottom) =====
 app.use(notFound);
