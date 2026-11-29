@@ -1,10 +1,16 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const mongoose = require("mongoose");
+
+// Load the values from the .env file (must run before using process.env)
+dotenv.config();
+
+const connectDB = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 
-// Load the values from the .env file
-dotenv.config();
+// Loading the models creates their collections and indexes in MongoDB
+require("./models");
 
 const app = express();
 
@@ -29,6 +35,7 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
     message: "Local Connect backend is working",
+    database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
     time: new Date().toISOString(),
   });
 });
@@ -41,6 +48,9 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+// Connect to the database first, then start listening
+connectDB().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
 });
